@@ -40,13 +40,14 @@ import abc
 import json
 import pathlib
 import sys
-from typing import Any
+from typing import Any, Optional
 
 from in_toto_attestation.v1 import statement
 
 from model_signing import manifest
 from model_signing._hashing import hashing
 from model_signing._hashing import memory
+from model_signing import model_card
 
 
 if sys.version_info >= (3, 11):
@@ -122,6 +123,14 @@ def dsse_payload_to_manifest(dsse_payload: dict[str, Any]) -> manifest.Manifest:
             f"Manifest is inconsistent. Root digest is {expected_digest}, "
             f"but the included resources hash to {obtained_digest}"
         )
+
+    # Extract and display model card if present
+    # This is forward-compatible: older signatures without model cards still verify
+    if "model_card" in predicate:
+        mc_data = model_card.ModelCard.from_dict(predicate["model_card"])
+        print("\n" + "="*60)
+        print(mc_data)
+        print("="*60 + "\n")
 
     return manifest.Manifest(model_name, items, serialization)
 
@@ -251,11 +260,16 @@ class Payload:
     ```
     """
 
-    def __init__(self, manifest: manifest.Manifest):
+    def __init__(
+        self,
+        manifest: manifest.Manifest,
+        model_card_data: Optional[model_card.ModelCard] = None,
+    ):
         """Builds an instance of this in-toto payload.
 
         Args:
             manifest: the manifest to convert to signing payload.
+            model_card_data: optional model card metadata to include in signature.
         """
         hasher = memory.SHA256()
         resources = []
@@ -274,11 +288,16 @@ class Payload:
             name=manifest.model_name, digest=root_digest
         ).pb
 
+        # Build predicate with serialization and resources (always required)
         predicate = {
             "serialization": manifest.serialization_type,
             "resources": resources,
-            # other properties can go here
         }
+        
+        # Add model card to predicate if provided
+        # This allows signing both the model weights AND its documentation together
+        if model_card_data is not None:
+            predicate["model_card"] = model_card_data.to_dict()
 
         self.statement = statement.Statement(
             subjects=[subject],

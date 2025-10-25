@@ -48,6 +48,7 @@ import sys
 from typing import Optional
 
 from model_signing import hashing
+from model_signing import model_card
 from model_signing._signing import sign_certificate as certificate
 from model_signing._signing import sign_ec_key as ec_key
 from model_signing._signing import sign_sigstore as sigstore
@@ -92,6 +93,8 @@ class Config:
         self._hashing_config = hashing.Config()
         # lazy initialize default signer at signing to avoid network calls
         self._signer = None
+        # Model card is optional - can be added via set_model_card()
+        self._model_card = None
 
     def sign(
         self, model_path: hashing.PathLike, signature_path: hashing.PathLike
@@ -105,7 +108,8 @@ class Config:
         if not self._signer:
             self.use_sigstore_signer()
         manifest = self._hashing_config.hash(model_path)
-        payload = signing.Payload(manifest)
+        # Include model card in payload if provided
+        payload = signing.Payload(manifest, model_card_data=self._model_card)
         signature = self._signer.sign(payload)
         signature.write(pathlib.Path(signature_path))
 
@@ -119,6 +123,24 @@ class Config:
             The new signing configuration.
         """
         self._hashing_config = hashing_config
+        return self
+
+    def set_model_card(
+        self, model_card_data: model_card.ModelCard
+    ) -> Self:
+        """Sets model card metadata to be included in the signature.
+        
+        Model cards provide transparency about model purpose, performance,
+        limitations, and ethical considerations. By signing the model card
+        with the model, we create an immutable record of model documentation.
+
+        Args:
+            model_card_data: The model card to include in signature.
+
+        Returns:
+            The updated signing configuration.
+        """
+        self._model_card = model_card_data
         return self
 
     def use_sigstore_signer(

@@ -6,3 +6,7 @@
 __pycache__/
 dist/
 html/
+
+# Test outputs and demonstration artifacts
+demo_output/
+test_output/

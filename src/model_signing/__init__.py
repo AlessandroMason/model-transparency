@@ -121,6 +121,7 @@ API is also documented there.
 
 from model_signing import hashing
 from model_signing import manifest
+from model_signing import model_card
 from model_signing import signing
 from model_signing import verifying
 
@@ -128,4 +129,4 @@ from model_signing import verifying
 __version__ = "1.1.1"
 
 
-__all__ = ["hashing", "signing", "verifying", "manifest"]
+__all__ = ["hashing", "signing", "verifying", "manifest", "model_card"]

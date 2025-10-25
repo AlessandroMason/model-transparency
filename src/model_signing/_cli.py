@@ -156,6 +156,14 @@ _allow_symlinks_option = click.option(
     help="Whether to allow following symlinks when signing or verifying files.",
 )
 
+# Decorator for the commonly used option to include a model card
+_model_card_option = click.option(
+    "--model-card",
+    type=pathlib.Path,
+    metavar="MODEL_CARD_PATH",
+    help="Path to JSON file containing model card metadata to sign with the model.",
+)
+
 
 def _resolve_ignore_paths(
     model_path: pathlib.Path, paths: Iterable[pathlib.Path]
@@ -285,6 +293,7 @@ def _sign() -> None:
 @_ignore_git_paths_option
 @_allow_symlinks_option
 @_write_signature_option
+@_model_card_option
 @_sigstore_staging_option
 @_trust_config_option
 @click.option(
@@ -329,6 +338,7 @@ def _sign_sigstore(
     ignore_git_paths: bool,
     allow_symlinks: bool,
     signature: pathlib.Path,
+    model_card: Optional[pathlib.Path],
     use_ambient_credentials: bool,
     use_staging: bool,
     oauth_force_oob: bool,
@@ -378,7 +388,8 @@ def _sign_sigstore(
             ignored = _resolve_ignore_paths(
                 model_path, list(ignore_paths) + [signature]
             )
-            model_signing.signing.Config().use_sigstore_signer(
+            # Build signing config
+            signing_config = model_signing.signing.Config().use_sigstore_signer(
                 use_ambient_credentials=use_ambient_credentials,
                 use_staging=use_staging,
                 identity_token=identity_token,
@@ -392,7 +403,15 @@ def _sign_sigstore(
                     paths=ignored, ignore_git_paths=ignore_git_paths
                 )
                 .set_allow_symlinks(allow_symlinks)
-            ).sign(model_path, signature)
+            )
+            
+            # Load and add model card if provided
+            if model_card:
+                from model_signing import model_card as mc
+                card_data = mc.ModelCard.from_json_file(model_card)
+                signing_config.set_model_card(card_data)
+            
+            signing_config.sign(model_path, signature)
         except Exception as err:
             click.echo(f"Signing failed with error: {err}", err=True)
             sys.exit(1)
@@ -406,6 +425,7 @@ def _sign_sigstore(
 @_ignore_git_paths_option
 @_allow_symlinks_option
 @_write_signature_option
+@_model_card_option
 @_private_key_option
 @click.option(
     "--password",
@@ -419,6 +439,7 @@ def _sign_private_key(
     ignore_git_paths: bool,
     allow_symlinks: bool,
     signature: pathlib.Path,
+    model_card: Optional[pathlib.Path],
     private_key: pathlib.Path,
     password: Optional[str] = None,
 ) -> None:
@@ -439,13 +460,21 @@ def _sign_private_key(
         ignored = _resolve_ignore_paths(
             model_path, list(ignore_paths) + [signature]
         )
-        model_signing.signing.Config().use_elliptic_key_signer(
+        signing_config = model_signing.signing.Config().use_elliptic_key_signer(
             private_key=private_key, password=password
         ).set_hashing_config(
             model_signing.hashing.Config()
             .set_ignored_paths(paths=ignored, ignore_git_paths=ignore_git_paths)
             .set_allow_symlinks(allow_symlinks)
-        ).sign(model_path, signature)
+        )
+        
+        # Load and add model card if provided
+        if model_card:
+            from model_signing import model_card as mc
+            card_data = mc.ModelCard.from_json_file(model_card)
+            signing_config.set_model_card(card_data)
+        
+        signing_config.sign(model_path, signature)
     except Exception as err:
         click.echo(f"Signing failed with error: {err}", err=True)
         sys.exit(1)
@@ -505,6 +534,7 @@ def _sign_pkcs11_key(
 @_ignore_git_paths_option
 @_allow_symlinks_option
 @_write_signature_option
+@_model_card_option
 @_private_key_option
 @_signing_certificate_option
 @_certificate_root_of_trust_option
@@ -514,6 +544,7 @@ def _sign_certificate(
     ignore_git_paths: bool,
     allow_symlinks: bool,
     signature: pathlib.Path,
+    model_card: Optional[pathlib.Path],
     private_key: pathlib.Path,
     signing_certificate: pathlib.Path,
     certificate_chain: Iterable[pathlib.Path],
@@ -538,7 +569,7 @@ def _sign_certificate(
         ignored = _resolve_ignore_paths(
             model_path, list(ignore_paths) + [signature]
         )
-        model_signing.signing.Config().use_certificate_signer(
+        signing_config = model_signing.signing.Config().use_certificate_signer(
             private_key=private_key,
             signing_certificate=signing_certificate,
             certificate_chain=certificate_chain,
@@ -546,7 +577,15 @@ def _sign_certificate(
             model_signing.hashing.Config()
             .set_ignored_paths(paths=ignored, ignore_git_paths=ignore_git_paths)
             .set_allow_symlinks(allow_symlinks)
-        ).sign(model_path, signature)
+        )
+        
+        # Load and add model card if provided
+        if model_card:
+            from model_signing import model_card as mc
+            card_data = mc.ModelCard.from_json_file(model_card)
+            signing_config.set_model_card(card_data)
+        
+        signing_config.sign(model_path, signature)
     except Exception as err:
         click.echo(f"Signing failed with error: {err}", err=True)
         sys.exit(1)
